@@ -1,0 +1,244 @@
+name: srv-2022 tailscale deployment
+
+on:
+  workflow_dispatch:
+
+jobs:
+  secure-rdp:
+    runs-on: windows-2022
+    timeout-minutes: 360
+
+    steps:
+
+      - name: Configure Core RDP Settings
+        run: |
+          # Enable Remote Desktop and disable Network Level Authentication (if needed)
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' `
+                             -Name "fDenyTSConnections" -Value 0 -Force
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' `
+                             -Name "UserAuthentication" -Value 0 -Force
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' `
+                             -Name "SecurityLayer" -Value 0 -Force
+
+          # Remove any existing rule with the same name to avoid duplication
+          netsh advfirewall firewall delete rule name="RDP-Tailscale"
+         
+          # For testing, allow any incoming connection on port 3389
+          netsh advfirewall firewall add rule name="RDP-Tailscale" `
+            dir=in action=allow protocol=TCP localport=3389
+
+          # (Optional) Restart the Remote Desktop service to ensure changes take effect
+          Restart-Service -Name TermService -Force
+
+      - name: Create RDP User with Fixed Password
+        run: |
+          $password = "Temp123456"
+          $securePass = ConvertTo-SecureString $password -AsPlainText -Force
+          if (-not (Get-LocalUser -Name "RDP" -ErrorAction SilentlyContinue)) {
+              New-LocalUser -Name "RDP" -Password $securePass -AccountNeverExpires
+          }
+          Add-LocalGroupMember -Group "Administrators" -Member "RDP"
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member "RDP"
+         
+          echo "RDP_CREDS=User: RDP | Password: $password" >> $env:GITHUB_ENV
+         
+          if (-not (Get-LocalUser -Name "RDP")) {
+              Write-Error "User creation failed"
+              exit 1
+          }
+
+    
+      - name: Install Tailscale
+        run: |
+          $tsUrl = "https://pkgs.tailscale.com/stable/tailscale-setup-1.82.0-amd64.msi"
+          $installerPath = "$env:TEMP\tailscale.msi"
+         
+          Invoke-WebRequest -Uri $tsUrl -OutFile $installerPath
+          Start-Process msiexec.exe -ArgumentList "/i", "`"$installerPath`"", "/quiet", "/norestart" -Wait
+          Remove-Item $installerPath -Force
+
+      - name: Establish Tailscale Connection
+        run: |
+          # Bring up Tailscale with the provided auth key and set a unique hostname
+          & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTHKEY }} --hostname=gh-runner-$env:GITHUB_RUN_ID
+         
+          # Wait for Tailscale to assign an IP
+          $tsIP = $null
+          $retries = 0
+          while (-not $tsIP -and $retries -lt 10) {
+              $tsIP = & "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4
+              Start-Sleep -Seconds 5
+              $retries++
+          }
+         
+          if (-not $tsIP) {
+              Write-Error "Tailscale IP not assigned. Exiting."
+              exit 1
+          }
+          echo "TAILSCALE_IP=$tsIP" >> $env:GITHUB_ENV
+     
+      - name: Verify RDP Accessibility
+        run: |
+          Write-Host "Tailscale IP: $env:TAILSCALE_IP"
+         
+          # Test connectivity using Test-NetConnection against the Tailscale IP on port 3389
+          $testResult = Test-NetConnection -ComputerName $env:TAILSCALE_IP -Port 3389
+          if (-not $testResult.TcpTestSucceeded) {
+              Write-Error "TCP connection to RDP port 3389 failed"
+              exit 1
+          }
+          Write-Host "TCP connectivity successful!"
+
+      - name: Infrastructure Health Monitoring
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $Interval = 60
+          $Cycle = 0
+
+          $LogDir = "$env:RUNNER_TEMP\monitoring"
+          New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+          $LogFile = Join-Path $LogDir "infrastructure-monitoring.log"
+
+          function Write-Log {
+              param(
+                  [string]$Level,
+                  [string]$Message
+              )
+
+              $Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+              $Log = "[$Timestamp] [$Level] $Message"
+
+              Write-Host $Log
+              Add-Content -Path $LogFile -Value $Log
+          }
+
+          function Get-SystemHealth {
+              try {
+                  $OS = Get-CimInstance Win32_OperatingSystem
+
+                  $CPU = Get-CimInstance Win32_Processor |
+                      Measure-Object -Property LoadPercentage -Average
+
+                  $TotalRAM = $OS.TotalVisibleMemorySize
+                  $FreeRAM = $OS.FreePhysicalMemory
+
+                  $RAMUsage = [math]::Round(
+                      (($TotalRAM - $FreeRAM) / $TotalRAM) * 100, 2
+                  )
+
+                  $Drives = Get-CimInstance Win32_LogicalDisk `
+                      -Filter "DriveType=3"
+
+                  Write-Log "INFO" "CPU Usage: $($CPU.Average)%"
+                  Write-Log "INFO" "RAM Usage: $RAMUsage%"
+
+                  foreach ($Drive in $Drives) {
+                      $Used = $Drive.Size - $Drive.FreeSpace
+
+                      $Usage = [math]::Round(
+                          ($Used / $Drive.Size) * 100, 2
+                      )
+
+                      Write-Log "INFO" "Disk $($Drive.DeviceID): $Usage%"
+                  }
+              }
+              catch {
+                  Write-Log "ERROR" "System Monitoring: $($_.Exception.Message)"
+              }
+          }
+
+          function Get-ServiceHealth {
+              $Services = @("Tailscale", "TermService")
+
+              foreach ($Name in $Services) {
+                  $Service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+
+                  if ($Service) {
+                      Write-Log "INFO" "SERVICE $Name : $($Service.Status)"
+                  }
+                  else {
+                      Write-Log "WARN" "SERVICE $Name : NOT FOUND"
+                  }
+              }
+          }
+
+          function Get-NetworkHealth {
+              try {
+                  $Adapters = Get-NetAdapter -ErrorAction Stop
+
+                  foreach ($Adapter in $Adapters) {
+                      Write-Log "INFO" "NETWORK $($Adapter.Name): $($Adapter.Status)"
+                  }
+              }
+              catch {
+                  Write-Log "ERROR" "Network: $($_.Exception.Message)"
+              }
+          }
+
+          function Get-RDPSessionHealth {
+              try {
+                  $Sessions = @(query user 2>&1)
+
+                  foreach ($Session in $Sessions) {
+                      Write-Log "INFO" "RDP SESSION: $Session"
+                  }
+              }
+              catch {
+                  Write-Log "WARN" "RDP Session information unavailable"
+              }
+          }
+
+          Write-Log "INFO" "INFRASTRUCTURE MONITORING STARTED"
+          Write-Log "INFO" "HOST: $env:COMPUTERNAME"
+          Write-Log "INFO" "WORKFLOW: $env:GITHUB_WORKFLOW"
+          Write-Log "INFO" "RUN ID: $env:GITHUB_RUN_ID"
+
+          while ($true) {
+              $Cycle++
+
+              Write-Log "INFO" "========== CYCLE #$Cycle =========="
+
+              Get-SystemHealth
+              Get-ServiceHealth
+              Get-NetworkHealth
+              Get-RDPSessionHealth
+
+             Write-Host "`nHostname:"
+             hostname
+             Write-Host "`nIP Addresses:"
+             Get-NetIPAddress |
+              Format-Table InterfaceAlias, IPAddress, AddressFamily, PrefixLength -AutoSize
+             Write-Host "`nNetwork Interfaces:"
+             Get-NetAdapter |
+              Format-Table Name, InterfaceDescription, Status, MacAddress, LinkSpeed -AutoSize
+             Write-Host "`nRouting Table:"
+             Get-NetRoute |
+              Format-Table DestinationPrefix, NextHop, InterfaceAlias, RouteMetric -AutoSize
+             Write-Host "`nDNS Configuration:"
+             Get-DnsClientServerAddress |
+              Format-Table InterfaceAlias, AddressFamily, ServerAddresses -AutoSize
+             Write-Host "`nNetwork Connections:"
+             Get-NetTCPConnection |
+              Format-Table LocalAddress, LocalPort, RemoteAddress, RemotePort, State -AutoSize
+             Write-Host "`nListening Ports:"
+             Get-NetTCPConnection -State Listen |
+              Format-Table LocalAddress, LocalPort, State -AutoSize
+             Write-Host "`nPublic IP:"
+             Invoke-RestMethod -Uri "https://api.ipify.org"
+
+              Write-Log "INFO" "CYCLE #$Cycle COMPLETED"
+
+              Start-Sleep -Seconds $Interval
+          }
+
+
+
+      - name: Upload Monitoring Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: infrastructure-monitoring-logs
+          path: ${{ runner.temp }}/monitoring/
+          retention-days: 7
