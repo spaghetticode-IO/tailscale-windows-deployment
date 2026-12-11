@@ -1,234 +1,284 @@
-Tailscale Windows Server 2022 Deployment
 
-Automated deployment and remote access management for Windows Server 2022 using Tailscale VPN and Remote Desktop Protocol (RDP) through GitHub Actions.
+# Tailscale Windows Server 2022 Deployment
 
-Overview
+Automated deployment of Tailscale and Remote Desktop Protocol (RDP) on Windows Server 2022 using GitHub Actions.
 
-This GitHub Actions workflow automates the deployment of a Windows Server 2022 environment with secure remote connectivity through Tailscale.
+## Overview
 
-It configures Remote Desktop, creates a dedicated local user, installs and connects Tailscale, verifies network connectivity, and continuously monitors infrastructure health.
+This project automates the deployment and configuration of a Windows Server 2022 environment with remote connectivity through Tailscale.
 
-The workflow runs on a GitHub-hosted windows-2022 runner.
+The workflow uses GitHub Actions to configure RDP, create a local user, install Tailscale, establish a VPN connection, verify connectivity, and monitor infrastructure health.
 
-Features
-Automated RDP Configuration
-Enables Remote Desktop.
-Configures RDP authentication settings.
-Configures the Windows Firewall for RDP connectivity.
-Restarts the Remote Desktop service.
-Local User Management
-Creates a dedicated local RDP account.
-Adds the account to the required Windows groups.
-Configures account expiration settings.
-Tailscale Integration
-Automatically downloads and installs Tailscale.
-Authenticates using a Tailscale authentication key.
-Assigns a unique hostname to each workflow run.
-Retrieves the assigned Tailscale IPv4 address.
-Connectivity Verification
-Tests TCP connectivity to port 3389.
-Verifies RDP network accessibility over Tailscale.
-Infrastructure Health Monitoring
-CPU utilization.
-RAM utilization.
-Disk utilization.
-Windows service status.
-Network adapter status.
-RDP session information.
-IP addresses and network interfaces.
-Routing table and DNS configuration.
-Active TCP connections and listening ports.
-Public IP address.
-Monitoring Logs
-Generates timestamped infrastructure logs.
-Uploads logs as GitHub Actions artifacts.
-Retains monitoring logs for seven days.
-Architecture
-text
+## Features
+
+- Automated Remote Desktop configuration.
+- Local Windows user creation.
+- Tailscale automatic installation.
+- Tailscale authentication using GitHub Secrets.
+- Automatic Tailscale IPv4 address detection.
+- RDP connectivity verification.
+- CPU and RAM monitoring.
+- Disk utilization monitoring.
+- Windows service monitoring.
+- Network adapter monitoring.
+- RDP session monitoring.
+- IP address and routing information.
+- DNS configuration monitoring.
+- Active TCP connection monitoring.
+- Listening port monitoring.
+- Public IP detection.
+- Automatic monitoring log generation.
+- GitHub Actions artifact upload.
+
+## Architecture
+
+```text
 GitHub Actions
-     |
-     v
+      |
+      v
 Windows Server 2022 Runner
-     |
-     +---- Configure Remote Desktop
-     |
-     +---- Create Local RDP User
-     |
-     +---- Install Tailscale
-     |
-     +---- Authenticate with Tailscale
-     |
-     +---- Retrieve Tailscale IPv4
-     |
-     +---- Verify RDP Connectivity
-     |
-     +---- Infrastructure Monitoring
-     |          |
-     |          +---- CPU / RAM
-     |          +---- Disk Usage
-     |          +---- Services
-     |          +---- Network
-     |          +---- RDP Sessions
-     |
-     +---- Upload Monitoring Logs
-                |
-                v
-          GitHub Artifacts
+      |
+      +-- Configure RDP
+      |
+      +-- Create Local User
+      |
+      +-- Install Tailscale
+      |
+      +-- Authenticate Tailscale
+      |
+      +-- Retrieve Tailscale IP
+      |
+      +-- Verify RDP Connectivity
+      |
+      +-- Infrastructure Monitoring
+      |       |
+      |       +-- CPU Usage
+      |       +-- RAM Usage
+      |       +-- Disk Usage
+      |       +-- Windows Services
+      |       +-- Network Interfaces
+      |       +-- RDP Sessions
+      |       +-- TCP Connections
+      |
+      +-- Upload Monitoring Logs
+```
 
-Requirements
+## Requirements
 
-Before running the workflow, ensure you have:
+Before using this project, you need:
 
-A GitHub repository.
-GitHub Actions enabled.
-A Tailscale account.
-A Tailscale authentication key.
-Appropriate GitHub repository permissions.
-Configuration
-1. Configure Tailscale Authentication
+- A GitHub account.
+- A GitHub repository.
+- GitHub Actions enabled.
+- A Tailscale account.
+- A valid Tailscale authentication key.
 
-Generate an authentication key from the Tailscale administration console:
+## Installation
+
+### 1. Create a Tailscale Authentication Key
+
+Open the Tailscale administration console:
 
 https://login.tailscale.com/admin/settings/keys
 
-For production environments, use a short-lived, reusable only when necessary, and appropriately scoped key according to your deployment requirements.
+Generate an authentication key for your deployment.
 
-2. Configure GitHub Secrets
+Use an appropriately scoped and short-lived key whenever possible.
+
+### 2. Configure GitHub Secrets
 
 Navigate to:
 
-GitHub Repository → Settings → Secrets and variables → Actions
+GitHub Repository > Settings > Secrets and variables > Actions
 
 Create the following repository secret:
 
-Secret	Description
-TAILSCALE_AUTHKEY	Tailscale authentication key used by the workflow
+| Secret Name | Description |
+|-------------|-------------|
+| TAILSCALE_AUTHKEY | Tailscale authentication key |
 
-Never store authentication keys directly inside workflow files.
+Never expose your authentication key in workflow files or public repositories.
 
-3. Add the Workflow
+### 3. Add the GitHub Actions Workflow
 
-Create the following file in your repository:
+Create the following directory structure:
 
-text
+```text
 .github/
-  workflows/
-    Tailscale-Windows-deployment.yml
+└── workflows/
+    └── Tailscale-Windows-deployment.yml
+```
 
+Copy the deployment workflow into:
 
-Paste the deployment workflow into this file and commit your changes.
+`.github/workflows/Tailscale-Windows-deployment.yml`
 
-Running the Workflow
-Open your GitHub repository.
-Navigate to the Actions tab.
-Select srv-2022 tailscale deployment.
-Click Run workflow.
-Monitor the execution logs.
+Commit and push your changes.
 
-The workflow automatically performs the deployment and starts infrastructure monitoring.
+## Running the Workflow
 
-Connecting to the Windows Server
+1. Open your GitHub repository.
+2. Navigate to the Actions tab.
+3. Select `srv-2022 tailscale deployment`.
+4. Click Run workflow.
+5. Wait for the deployment steps to execute.
+6. Review the workflow logs.
 
-After successful deployment, retrieve the Tailscale IPv4 address from the workflow logs.
+The workflow will automatically configure RDP, install Tailscale, establish connectivity, and start infrastructure monitoring.
 
-Use a Tailscale-connected client to access the Windows machine.
+## Remote Desktop Connection
 
-Connection details:
+After successful Tailscale authentication, retrieve the assigned Tailscale IPv4 address from the workflow logs.
 
-Parameter	Value
-Connection Type	Remote Desktop (RDP)
-Protocol	TCP
-Port	3389
-Network	Tailscale
-Host	Assigned Tailscale IPv4
-Username	Configured local account
+Use the following connection settings:
 
-Use Windows Remote Desktop Connection (mstsc.exe) to connect.
+| Parameter | Value |
+|-----------|-------|
+| Connection Type | Remote Desktop |
+| Protocol | TCP |
+| Port | 3389 |
+| Network | Tailscale |
+| Host | Tailscale IPv4 Address |
+| Username | RDP |
 
-Important: The workflow currently uses a demonstration password. Replace this mechanism with secure secret management before deployment.
+Open Windows Remote Desktop Connection:
 
-Infrastructure Monitoring
+```powershell
+mstsc.exe
+```
 
-The monitoring process executes every 60 seconds and collects system health information.
+Enter the Tailscale IP address to initiate the connection.
 
-Monitoring Metrics
-Component	Monitoring Information
-CPU	Average processor utilization
-Memory	Physical RAM utilization
-Storage	Disk utilization per drive
-Tailscale	Service status
-RDP	Remote Desktop service status
-Network	Adapter status
-Sessions	Logged-in user sessions
-IP	IPv4 and IPv6 addresses
-Routing	Windows routing table
-DNS	Configured DNS servers
-TCP	Active connections
-Ports	Listening TCP ports
-Public IP	External IP address
-Log Location
+The client device must also be connected to the appropriate Tailscale network.
 
-Monitoring logs are generated in:
+## Infrastructure Monitoring
 
-text
+The workflow continuously monitors infrastructure health every 60 seconds.
+
+### System Monitoring
+
+| Component | Description |
+|-----------|-------------|
+| CPU | Average CPU utilization |
+| RAM | Physical memory utilization |
+| Disk | Disk usage for available drives |
+| Services | Tailscale and Remote Desktop services |
+| Network | Network adapter status |
+| RDP | Active user sessions |
+
+### Network Monitoring
+
+| Component | Description |
+|-----------|-------------|
+| Hostname | Windows machine hostname |
+| IP Addresses | IPv4 and IPv6 addresses |
+| Network Interfaces | Adapter information |
+| Routing Table | Windows routing information |
+| DNS | Configured DNS servers |
+| TCP Connections | Active TCP connections |
+| Listening Ports | Open listening TCP ports |
+| Public IP | External public IP address |
+
+## Monitoring Logs
+
+Monitoring logs are stored in:
+
+```text
 %RUNNER_TEMP%\monitoring\
+```
 
+Main log file:
 
-The primary log file is:
-
-text
+```text
 infrastructure-monitoring.log
+```
 
-Download Monitoring Logs
+The workflow uploads monitoring logs automatically using:
 
-After the workflow completes:
+`actions/upload-artifact@v4`
 
-Open the corresponding GitHub Actions run.
-Navigate to the Artifacts section.
-Download infrastructure-monitoring-logs.
-Extract the archive.
-Open infrastructure-monitoring.log.
+Artifact name:
 
-The artifact retention period is configured to seven days.
+`infrastructure-monitoring-logs`
 
-Security Considerations
+Retention period:
 
-The supplied workflow is intended as a demonstration and testing configuration. Several settings should be hardened before production use.
+7 days.
 
-RDP Authentication: Re-enable Network Level Authentication (NLA) and use secure authentication.
-Firewall: Restrict inbound RDP access to the appropriate Tailscale network and authorized devices instead of allowing unrestricted inbound connections.
-Credentials: Do not use hardcoded passwords. Generate strong credentials and retrieve them from an appropriate secrets manager.
-Administrator Privileges: Avoid granting the RDP account local administrator privileges unless absolutely necessary.
-Tailscale Keys: Use short-lived, appropriately scoped authentication keys and rotate them regularly.
-TLS Security: Retain secure RDP security settings instead of disabling transport security.
-Runner Lifecycle: GitHub-hosted runners are ephemeral. The environment is not a persistent Windows Server instance and normally disappears when the job finishes or is cancelled.
-Monitoring: Avoid exposing sensitive network information or credentials in public workflow logs and artifacts.
+### Download Logs
 
-Important: The current workflow disables NLA, sets the RDP security layer to zero, creates a predictable password, and opens TCP port 3389 without a source restriction. These settings are not suitable for production deployment.
+1. Open the completed GitHub Actions workflow run.
+2. Scroll down to the Artifacts section.
+3. Download `infrastructure-monitoring-logs`.
+4. Extract the downloaded archive.
+5. Open `infrastructure-monitoring.log`.
 
-Troubleshooting
-Problem	Suggested Solution
-Tailscale installation fails	Verify download availability and installer execution permissions.
-Authentication fails	Check the TAILSCALE_AUTHKEY repository secret.
-Tailscale IP not assigned	Verify authentication and Tailscale service status.
-RDP connectivity fails	Check the Remote Desktop service and firewall configuration.
-Monitoring service not found	Verify the Windows service name and installation status.
-Logs are missing	Check the workflow artifact upload step.
-Workflow Configuration
-Setting	Value
-Workflow Name	srv-2022 tailscale deployment
-Operating System	Windows Server 2022
-Runner	windows-2022
-Execution Trigger	Manual (workflow_dispatch)
-Timeout	360 minutes
-Tailscale Version	1.82.0
-RDP Port	3389
-Monitoring Interval	60 seconds
-Artifact Retention	7 days
-Technologies Used
-GitHub Actions
-Windows Server 2022
-Tailscale
-PowerShell
-Windows Remote Desktop Services
-Windows Defender Firewall
+## Workflow Configuration
+
+| Setting | Value |
+|---------|-------|
+| Workflow Name | srv-2022 tailscale deployment |
+| Operating System | Windows Server 2022 |
+| GitHub Runner | windows-2022 |
+| Trigger | workflow_dispatch |
+| Timeout | 360 minutes |
+| Tailscale Version | 1.82.0 |
+| RDP Port | 3389 |
+| Monitoring Interval | 60 seconds |
+| Artifact Retention | 7 days |
+
+## Security Considerations
+
+The current workflow is designed for testing and demonstration purposes.
+
+Before using it in a production environment, consider the following security improvements:
+
+- Enable Network Level Authentication (NLA).
+- Use strong, randomly generated passwords.
+- Never hardcode credentials in workflow files.
+- Restrict RDP firewall access to authorized Tailscale devices.
+- Avoid granting unnecessary administrator privileges.
+- Use short-lived Tailscale authentication keys.
+- Rotate authentication keys regularly.
+- Protect monitoring logs and workflow artifacts.
+- Maintain secure RDP transport security settings.
+
+**Important Security Warning:**
+
+The current example disables NLA, disables the RDP security layer, uses a predictable password, and permits unrestricted inbound access to TCP port 3389.
+
+These settings must be corrected before production use.
+
+## Important Notes
+
+GitHub-hosted Windows runners are temporary virtual machines.
+
+This means:
+
+- The runner is not a permanent Windows Server.
+- The environment is normally destroyed after the GitHub Actions job finishes.
+- Cancelling the workflow terminates the monitoring process.
+- RDP access is not guaranteed after the workflow terminates.
+- Continuous monitoring keeps the workflow running until its timeout or cancellation.
+
+For persistent remote access, consider using a self-hosted Windows Server with Tailscale installed as a persistent service.
+
+## Technologies Used
+
+- GitHub Actions
+- Windows Server 2022
+- Tailscale VPN
+- PowerShell
+- Windows Remote Desktop Services
+- Windows Defender Firewall
+
+## Troubleshooting
+
+| Issue | Possible Solution |
+|-------|-------------------|
+| Tailscale installation fails | Check the download URL and installer execution. |
+| Authentication fails | Verify the TAILSCALE_AUTHKEY secret. |
+| Tailscale IP is missing | Check Tailscale service status and authentication. |
+| RDP connection fails | Verify firewall rules and Remote Desktop service. |
+| Monitoring logs are missing | Check the artifact upload step. |
+| Workflow stops unexpectedly | Review the GitHub Actions timeout and execution logs. |
